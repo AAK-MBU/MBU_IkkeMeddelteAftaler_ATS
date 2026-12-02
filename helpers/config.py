@@ -21,8 +21,8 @@ TMP_PATH = R"C:\tmp\IkkeMeddelteAftaler"
 # ----------------------
 # Aftalebog date settings
 # ----------------------
-DATE_READ_ATTEMPTS = 10  # attempts to read the date picker value after typing
-DATE_READ_DELAY = 1.0  # seconds between read attempts
+DATE_SET_TIMEOUT = 300  # seconds to wait for a typed date to show in the date picker
+DATE_READ_DELAY = 2.0  # seconds between reads of the date picker
 QUEUE_ATTEMPTS = 2  # attempts to retrieve appointments when populating the queue
 
 # ----------------------
@@ -32,3 +32,4 @@ DIAGNOSTICS_PATH = R"C:\tmp\IkkeMeddelteAftaler_diagnostics"
 DIAGNOSTICS_MAX_AGE_DAYS = 14
 DIAGNOSTICS_MAX_DEPTH = 6
 DIAGNOSTICS_MAX_NODES = 1500
+DIAGNOSTICS_TIMEOUT = 30  # seconds before the UI tree dump is abandoned

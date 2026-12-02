@@ -7,6 +7,7 @@ patientoplysninger og slettes automatisk efter ``config.DIAGNOSTICS_MAX_AGE_DAYS
 
 import logging
 import os
+import threading
 import time
 from datetime import datetime
 
@@ -43,20 +44,47 @@ def capture_ui_state(label: str) -> None:
     except Exception as e:  # pylint: disable=broad-except
         logger.warning(f"Diagnostik: kunne ikke tage screenshot: {e}")
 
-    try:
-        summary, tree = _describe_ui()
-        with open(f"{base}.txt", "w", encoding="utf-8") as f:
-            f.write("\n".join(summary + ["", "UI Automation-træ:"] + tree))
-        logger.info("Diagnostik: UI-tilstand\n" + "\n".join(summary))
-        logger.info(f"Diagnostik: fuldt UI-træ gemt i {base}.txt")
-    except Exception as e:  # pylint: disable=broad-except
-        logger.warning(f"Diagnostik: kunne ikke læse UI-træet: {e}")
-
-
-def _describe_ui() -> tuple[list[str], list[str]]:
-    """Returner en kort oversigt og et fuldt træ over Solteq Tands vinduer."""
     summary: list[str] = []
+    tree: list[str] = []
+    worker = threading.Thread(
+        target=_describe_ui_in_thread, args=(summary, tree), daemon=True
+    )
+    worker.start()
+    worker.join(timeout=config.DIAGNOSTICS_TIMEOUT)
+    if worker.is_alive():
+        # Tråden kan hænge i et UI Automation-kald til en app der ikke svarer.
+        # Den er en daemon-tråd, så den forhindrer ikke processen i at afslutte.
+        summary.append(
+            f"UI-træet blev ikke færdigt inden for {config.DIAGNOSTICS_TIMEOUT} sekunder "
+            "(Solteq Tand svarer muligvis ikke). Resultatet er ufuldstændigt."
+        )
 
+    try:
+        with open(f"{base}.txt", "w", encoding="utf-8") as f:
+            f.write("\n".join(list(summary) + ["", "UI Automation-træ:"] + list(tree)))
+        logger.info("Diagnostik: UI-tilstand\n" + "\n".join(summary))
+        logger.info(f"Diagnostik: UI-træ gemt i {base}.txt")
+    except Exception as e:  # pylint: disable=broad-except
+        logger.warning(f"Diagnostik: kunne ikke gemme UI-træet: {e}")
+
+
+def _describe_ui_in_thread(summary: list[str], tree: list[str]) -> None:
+    """Kør ``_describe_ui`` med COM initialiseret i den aktuelle tråd."""
+    try:
+        with auto.UIAutomationInitializerInThread():
+            _describe_ui(summary, tree)
+    except Exception as e:  # pylint: disable=broad-except
+        summary.append(f"Fejl under læsning af UI-træet: {e}")
+
+
+def _describe_ui(summary: list[str], tree: list[str]) -> None:
+    """Fyld ``summary`` med en kort oversigt og ``tree`` med et træ over Solteq Tands vinduer.
+
+    Listerne fyldes løbende, så et delvist resultat kan bruges hvis læsningen
+    afbrydes. Gennemgangen af træet stopper efter ``config.DIAGNOSTICS_MAX_NODES``
+    elementer eller ``config.DIAGNOSTICS_TIMEOUT`` sekunder.
+    """
+    deadline = time.monotonic() + config.DIAGNOSTICS_TIMEOUT
     foreground = _safe(auto.GetForegroundControl)
     summary.append(f"Forgrundsvindue: {_describe(foreground)}")
     focused = _safe(auto.GetFocusedControl)
@@ -80,26 +108,25 @@ def _describe_ui() -> tuple[list[str], list[str]]:
     ]
     summary.append(f"Antal FormPatient-vinduer på topniveau: {len(patient_windows)}")
 
-    tree: list[str] = []
     nodes_left = [config.DIAGNOSTICS_MAX_NODES]
     for window in app_windows:
-        _walk(window, 0, tree, nodes_left)
-    if nodes_left[0] <= 0:
-        tree.append(f"... afkortet efter {config.DIAGNOSTICS_MAX_NODES} elementer")
-
-    return summary, tree
+        _walk(window, 0, tree, nodes_left, deadline)
+    if nodes_left[0] <= 0 or time.monotonic() > deadline:
+        tree.append("... afkortet (grænse for antal elementer eller tid nået)")
 
 
-def _walk(control, depth: int, lines: list[str], nodes_left: list[int]) -> None:
+def _walk(
+    control, depth: int, lines: list[str], nodes_left: list[int], deadline: float
+) -> None:
     """Tilføj control og dens børn til ``lines`` ned til ``config.DIAGNOSTICS_MAX_DEPTH``."""
-    if nodes_left[0] <= 0:
+    if nodes_left[0] <= 0 or time.monotonic() > deadline:
         return
     nodes_left[0] -= 1
     lines.append("  " * depth + _describe(control))
     if depth >= config.DIAGNOSTICS_MAX_DEPTH:
         return
     for child in _safe(control.GetChildren, default=[]):
-        _walk(child, depth + 1, lines, nodes_left)
+        _walk(child, depth + 1, lines, nodes_left, deadline)
 
 
 def _describe(control) -> str:
