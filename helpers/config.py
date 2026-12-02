@@ -17,3 +17,18 @@ MONTH_START = 1
 MONTH_MID = 15
 MONTH_END = 31
 TMP_PATH = R"C:\tmp\IkkeMeddelteAftaler"
+
+# ----------------------
+# Aftalebog date settings
+# ----------------------
+DATE_READ_ATTEMPTS = 10  # attempts to read the date picker value after typing
+DATE_READ_DELAY = 1.0  # seconds between read attempts
+QUEUE_ATTEMPTS = 2  # attempts to retrieve appointments when populating the queue
+
+# ----------------------
+# UI diagnostics (screenshot + UI Automation tree on UI errors)
+# ----------------------
+DIAGNOSTICS_PATH = R"C:\tmp\IkkeMeddelteAftaler_diagnostics"
+DIAGNOSTICS_MAX_AGE_DAYS = 14
+DIAGNOSTICS_MAX_DEPTH = 6
+DIAGNOSTICS_MAX_NODES = 1500
