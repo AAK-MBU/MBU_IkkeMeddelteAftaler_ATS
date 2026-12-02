@@ -21,8 +21,8 @@ TMP_PATH = R"C:\tmp\IkkeMeddelteAftaler"
 # ----------------------
 # Aftalebog date settings
 # ----------------------
-DATE_READ_ATTEMPTS = 10  # attempts to read the date picker value after typing
-DATE_READ_DELAY = 1.0  # seconds between read attempts
+DATE_SET_TIMEOUT = 180  # seconds to wait for a typed date to show in the date picker
+DATE_READ_DELAY = 2.0  # seconds between reads of the date picker
 QUEUE_ATTEMPTS = 2  # attempts to retrieve appointments when populating the queue
 
 # ----------------------

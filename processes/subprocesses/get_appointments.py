@@ -118,11 +118,13 @@ def get_start_end_dates() -> tuple[datetime, datetime]:
 def set_date_in_picker(
     solteq_app: SolteqTandApp, automation_id: str, target: datetime
 ) -> None:
-    """Indtast en dato i en datovælger i aftalebogens oversigt og verificér værdien.
+    """Indtast en dato i en datovælger i aftalebogens oversigt og vent på at den slår igennem.
 
-    Datoen tastes som dag, måned og år adskilt af højrepil. Bagefter læses
-    feltets værdi via UI Automation med gentagne forsøg, fordi Solteq Tand kan
-    afvise UI Automation-kald kortvarigt mens aftalebogen opdateres.
+    Datoen tastes som dag, måned og år adskilt af højrepil. Solteq Tand
+    genindlæser aftalebogen ved hver ændring, og imens afviser den
+    UI Automation-kald (COMError) eller viser en mellemliggende dato. Derfor
+    læses feltet igen, indtil det viser den indtastede dato, eller
+    ``config.DATE_SET_TIMEOUT`` sekunder er gået.
 
     Args:
         solteq_app (SolteqTandApp): Solteq Tand-instansen med aftalebogen åben.
@@ -130,8 +132,7 @@ def set_date_in_picker(
         target (datetime): Datoen der skal indtastes.
 
     Raises:
-        DateNotSetError: Hvis værdien ikke kan læses, eller hvis den læste dato
-            ikke er den indtastede.
+        DateNotSetError: Hvis feltet ikke viser den indtastede dato inden for tidsgrænsen.
     """
     picker = solteq_app.wait_for_control(
         control_type=auto.PaneControl,
@@ -140,50 +141,55 @@ def set_date_in_picker(
     )
     picker.SendKeys(f"{target.day}{{right}}{target.month}{{right}}{target.year}")
 
-    value = read_control_name(picker, automation_id)
-    if value is None:
-        raise DateNotSetError(
-            f"Kunne ikke læse værdien af {automation_id} efter indtastning af "
-            f"{target:%d-%m-%Y}."
-        )
+    started = time.monotonic()
+    deadline = started + config.DATE_SET_TIMEOUT
+    read_errors = 0
+    last_value = None
 
-    actual = parse_danish_date(value)
-    if actual is None:
-        # Ukendt visningsformat: datoen kan ikke verificeres, men indtastningen er sket.
-        logger.warning(
-            f"Kunne ikke fortolke værdien '{value}' i {automation_id}. "
-            f"Fortsætter uden verifikation af {target:%d-%m-%Y}."
-        )
-        return
-
-    if actual != target.date():
-        raise DateNotSetError(
-            f"{automation_id} viser {actual:%d-%m-%Y}, men {target:%d-%m-%Y} blev indtastet."
-        )
-
-    logger.info(f"{automation_id} sat til {actual:%d-%m-%Y}")
-
-
-def read_control_name(control: auto.Control, label: str) -> str | None:
-    """Læs ``control.Name`` med gentagne forsøg ved UI Automation-fejl.
-
-    Args:
-        control (auto.Control): Elementet der skal læses.
-        label (str): Navn på elementet til logning.
-
-    Returns:
-        str | None: Værdien, eller None hvis den ikke kunne læses inden for
-            ``config.DATE_READ_ATTEMPTS`` forsøg.
-    """
-    for attempt in range(1, config.DATE_READ_ATTEMPTS + 1):
+    while time.monotonic() < deadline:
         time.sleep(config.DATE_READ_DELAY)
         try:
-            return control.Name
+            value = picker.Name
         except Exception as e:  # pylint: disable=broad-except
+            read_errors += 1
+            if read_errors == 1:
+                logger.info(
+                    f"{automation_id} kan ikke læses endnu, Solteq Tand opdaterer "
+                    f"sandsynligvis aftalebogen ({e}). Venter."
+                )
+            continue
+
+        if not value.strip():
+            # Tom værdi ses mens feltet opdateres.
+            continue
+
+        actual = parse_danish_date(value)
+        if actual is None:
+            # Ukendt visningsformat: datoen kan ikke verificeres, men indtastningen er sket.
             logger.warning(
-                f"Læsning af {label} fejlede (forsøg {attempt}/{config.DATE_READ_ATTEMPTS}): {e}"
+                f"Kunne ikke fortolke værdien '{value}' i {automation_id}. "
+                f"Fortsætter uden verifikation af {target:%d-%m-%Y}."
             )
-    return None
+            return
+
+        if actual == target.date():
+            logger.info(
+                f"{automation_id} sat til {actual:%d-%m-%Y} efter "
+                f"{time.monotonic() - started:.0f} sekunder ({read_errors} mislykkede læsninger)"
+            )
+            return
+
+        if value != last_value:
+            logger.info(
+                f"{automation_id} viser {actual:%d-%m-%Y}, venter på {target:%d-%m-%Y}"
+            )
+            last_value = value
+
+    shown = f"viser '{last_value}'" if last_value else "kunne ikke læses"
+    raise DateNotSetError(
+        f"{automation_id} {shown} efter {config.DATE_SET_TIMEOUT} sekunder, "
+        f"men {target:%d-%m-%Y} blev indtastet ({read_errors} mislykkede læsninger)."
+    )
 
 
 def parse_danish_date(value: str) -> date | None:
