@@ -7,6 +7,7 @@ from datetime import datetime
 from automation_server_client import Workqueue
 
 from helpers import config
+from helpers.ui_diagnostics import capture_ui_state
 from processes.application_handler import close, startup
 from processes.subprocesses.get_appointments import get_appointments
 
@@ -14,9 +15,26 @@ logger = logging.getLogger(__name__)
 
 
 def retrieve_items_for_queue() -> list[dict]:
-    """Function to populate queue"""
-    startup()
-    appointments = get_appointments()
+    """Hent ikke meddelte aftaler fra aftalebogen og pak dem som køelementer.
+
+    Solteq Tand startes og lukkes ved hvert forsøg. Fejler hentningen, gemmes
+    UI-diagnostik, og hentningen forsøges igen op til ``config.QUEUE_ATTEMPTS`` gange.
+    """
+    for attempt in range(1, config.QUEUE_ATTEMPTS + 1):
+        try:
+            startup()
+            appointments = get_appointments()
+            break
+        except Exception as e:  # pylint: disable=broad-except
+            logger.error(
+                f"Hentning af aftaler fejlede (forsøg {attempt}/{config.QUEUE_ATTEMPTS}): {e}"
+            )
+            capture_ui_state("get_appointments")
+            if attempt == config.QUEUE_ATTEMPTS:
+                raise
+        finally:
+            close()
+
     data = list(appointments.values())
     # ruff: noqa: DTZ005
     references = [f"{datetime.now().strftime('%d%m%Y')}_{k}" for k in appointments]
@@ -24,7 +42,6 @@ def retrieve_items_for_queue() -> list[dict]:
     items = [
         {"reference": ref, "data": d} for ref, d in zip(references, data, strict=True)
     ]
-    close()
     return items
 
 

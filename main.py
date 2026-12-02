@@ -24,7 +24,16 @@ async def populate_queue(workqueue: Workqueue):
     logger = logging.getLogger(__name__)
     logger.info("Populating workqueue...")
 
-    items_to_queue = retrieve_items_for_queue()
+    try:
+        items_to_queue = retrieve_items_for_queue()
+    except Exception as e:
+        pe = ProcessError(str(e))
+        context = ErrorContext(
+            send_mail=True,
+            process_name=workqueue.name,
+        )
+        handle_error(error=pe, log=logger.error, context=context)
+        raise pe from e
 
     queue_references = {str(r) for r in ats_functions.get_workqueue_items(workqueue)}
 

@@ -59,7 +59,7 @@ def create_excel_sheet(path):
 
 def send_manual_list(filepath: str):
     """Function to send email with manual list"""
-    filename = filepath.split("\\")[-1]
+    filename = filepath.rsplit("\\", maxsplit=1)[-1]
 
     start_date, end_date = get_start_end_dates()
     start_date = start_date.strftime("%d.%m.%Y")

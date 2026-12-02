@@ -11,6 +11,7 @@ from mbu_dev_shared_components.solteqtand.application.exceptions import (
 )
 from mbu_rpa_core.exceptions import BusinessError
 
+from helpers.ui_diagnostics import capture_ui_state
 from processes.application_handler import get_app, reset
 from processes.subprocesses.call_database import insert_manual_list
 from processes.subprocesses.check_patient import (
@@ -101,11 +102,30 @@ def handle_patient(item_data: dict, item_reference: str, solteq_app: SolteqTandA
         ManualProcessingRequiredError,
         Exception,
     ) as e:
-        logger.info("Lukker patientvindue")
-        solteq_app.app_window = patient_window
-        solteq_app.close_patient_window()
         e_string = set_error_string(e)
+        close_patient_window(solteq_app, patient_window)
         raise BusinessError(e_string) from e
+
+
+def close_patient_window(solteq_app: SolteqTandApp, patient_window) -> None:
+    """Luk patientvinduet efter en afvist patient.
+
+    Lukker vinduet ikke, gemmes screenshot og UI Automation-træ via
+    ``capture_ui_state``, og fejlen logges uden at blive rejst. Så bevares
+    årsagen til afvisningen på den manuelle liste, og ``process_item`` nulstiller
+    Solteq Tand bagefter.
+
+    Args:
+        solteq_app (SolteqTandApp): Solteq Tand-instansen.
+        patient_window: Patientvinduets control.
+    """
+    logger.info("Lukker patientvindue")
+    solteq_app.app_window = patient_window
+    try:
+        solteq_app.close_patient_window()
+    except Exception as close_error:  # pylint: disable=broad-except
+        logger.error(f"Patientvinduet kunne ikke lukkes: {close_error}")
+        capture_ui_state("close_patient_window")
 
 
 def set_error_string(error):
