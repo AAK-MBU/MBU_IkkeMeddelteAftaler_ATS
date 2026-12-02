@@ -32,3 +32,4 @@ DIAGNOSTICS_PATH = R"C:\tmp\IkkeMeddelteAftaler_diagnostics"
 DIAGNOSTICS_MAX_AGE_DAYS = 14
 DIAGNOSTICS_MAX_DEPTH = 6
 DIAGNOSTICS_MAX_NODES = 1500
+DIAGNOSTICS_TIMEOUT = 30  # seconds before the UI tree dump is abandoned
