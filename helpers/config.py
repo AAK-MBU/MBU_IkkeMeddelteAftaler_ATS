@@ -24,6 +24,7 @@ TMP_PATH = R"C:\tmp\IkkeMeddelteAftaler"
 DATE_SET_TIMEOUT = 300  # seconds to wait for a typed date to show in the date picker
 DATE_READ_DELAY = 2.0  # seconds between reads of the date picker
 QUEUE_ATTEMPTS = 2  # attempts to retrieve appointments when populating the queue
+PATIENT_CLOSE_TIMEOUT = 30  # seconds to wait for a patient window to close
 
 # ----------------------
 # UI diagnostics (screenshot + UI Automation tree on UI errors)
