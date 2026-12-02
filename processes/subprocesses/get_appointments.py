@@ -52,8 +52,13 @@ def get_appointments():
     start_date, end_date = get_start_end_dates()
     logger.info(f"{start_date.strftime('%d/%m-%Y')}-{end_date.strftime('%d/%m-%Y')}")
 
-    set_date_in_picker(solteq_app, "DateTimePickerFromDate", start_date)
-    set_date_in_picker(solteq_app, "DateTimePickerToDate", end_date)
+    # Fra-datoen tastes år først og til-datoen dag først. Så flytter hvert
+    # mellemtrin perioden mod en tom eller kort periode, og Solteq Tand skal
+    # ikke indlæse fx et helt års aftaler, mens datoen tastes ved årsskifte.
+    set_date_in_picker(
+        solteq_app, "DateTimePickerFromDate", start_date, year_first=True
+    )
+    set_date_in_picker(solteq_app, "DateTimePickerToDate", end_date, year_first=False)
 
     logger.info("Datoer er sat korrekt")
 
@@ -116,12 +121,17 @@ def get_start_end_dates() -> tuple[datetime, datetime]:
 
 
 def set_date_in_picker(
-    solteq_app: SolteqTandApp, automation_id: str, target: datetime
+    solteq_app: SolteqTandApp,
+    automation_id: str,
+    target: datetime,
+    year_first: bool,
 ) -> None:
     """Indtast en dato i en datovælger i aftalebogens oversigt og vent på at den slår igennem.
 
-    Datoen tastes som dag, måned og år adskilt af højrepil. Solteq Tand
-    genindlæser aftalebogen ved hver ændring, og imens afviser den
+    Feltet har felterne dag, måned og år og antages at have dagfeltet valgt,
+    når det får fokus. Datoen tastes enten som år, måned, dag (``year_first``)
+    eller dag, måned, år. Solteq Tand genindlæser aftalebogen ved hver
+    ændring af et felt, og imens afviser den
     UI Automation-kald (COMError) eller viser en mellemliggende dato. Derfor
     læses feltet igen, indtil det viser den indtastede dato, eller
     ``config.DATE_SET_TIMEOUT`` sekunder er gået.
@@ -130,6 +140,7 @@ def set_date_in_picker(
         solteq_app (SolteqTandApp): Solteq Tand-instansen med aftalebogen åben.
         automation_id (str): AutomationId på datovælgeren, fx "DateTimePickerFromDate".
         target (datetime): Datoen der skal indtastes.
+        year_first (bool): Tast år, måned, dag i stedet for dag, måned, år.
 
     Raises:
         DateNotSetError: Hvis feltet ikke viser den indtastede dato inden for tidsgrænsen.
@@ -139,7 +150,14 @@ def set_date_in_picker(
         search_params={"AutomationId": automation_id},
         search_depth=7,
     )
-    picker.SendKeys(f"{target.day}{{right}}{target.month}{{right}}{target.year}")
+    if year_first:
+        keys = (
+            f"{{right}}{{right}}{target.year}{{left}}{target.month}"
+            f"{{left}}{target.day}{{right}}"
+        )
+    else:
+        keys = f"{target.day}{{right}}{target.month}{{right}}{target.year}"
+    picker.SendKeys(keys)
 
     started = time.monotonic()
     deadline = started + config.DATE_SET_TIMEOUT
