@@ -23,6 +23,9 @@ TMP_PATH = R"C:\tmp\IkkeMeddelteAftaler"
 # ----------------------
 DATE_SET_TIMEOUT = 300  # seconds to wait for a typed date to show in the date picker
 DATE_READ_DELAY = 2.0  # seconds between reads of the date picker
+DATE_SETTLE_READS = 3  # identical reads before the date pickers count as settled
+MAX_DATE_WINDOW_DAYS = 31  # largest period the aftalebog may show while dates are typed
+MAX_DATE_EDITS = 12  # field entries allowed before setting the dates fails
 QUEUE_ATTEMPTS = 2  # attempts to retrieve appointments when populating the queue
 PATIENT_CLOSE_TIMEOUT = 30  # seconds to wait for a patient window to close
 
